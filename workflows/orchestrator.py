@@ -104,6 +104,14 @@ class NotionOrchestrator:
             state["current_agent"] = "supervisor"
             return state
         
+        # If we have successfully completed a content operation and have content_result, finalize
+        if context.get("content_result") and len([r for r in results if r["agent"] == "content"]) >= 1:
+            if ("update" in task.lower() or "add" in task.lower() or "modify" in task.lower()):
+                logger.info("Content operation completed successfully. Finalizing task.")
+                state["next_action"] = "finalize"
+                state["current_agent"] = "supervisor"
+                return state
+        
         # Explicit logic for page modification tasks
         if ("modify" in task.lower() or "update" in task.lower() or "add" in task.lower()) and "page" in task.lower():
             if not context.get("page_id") and "search" not in [r["agent"] for r in results]:
@@ -111,14 +119,18 @@ class NotionOrchestrator:
                 state["next_action"] = "search"
                 state["current_agent"] = "supervisor"
                 return state
+            elif context.get("page_id") and "content" not in [r["agent"] for r in results]:
+                logger.info("Page ID found and task requires content modification. Using content agent.")
+                state["next_action"] = "content"
+                state["current_agent"] = "supervisor"
+                return state
 
         # Analyze what's been done and what's next
         prompt = f"""You are a supervisor coordinating AI agents to complete Notion tasks.
 
 Task: {task}
-
-Completed actions and their results:
-{results}
+Context available: {list(context.keys())}
+Completed actions: {[r["agent"] for r in results]}
 
 Available agents:
 - search: Search Notion workspace and connected tools.
@@ -129,15 +141,22 @@ Available agents:
 - finalize: Compile final results.
 - end: Task is complete.
 
-What should be the next action?
-- If the task requires modifying/updating an existing page and no page_id is in context, first use the **search** agent to find the page.
-- If the task requires a new page or database, but a parent ID is missing, first use the **search** agent to find the parent.
-- If the task is about finding information, use the **search** agent.
-- If the task is about creating or updating pages/databases AND you have the required IDs in context, use the **content** agent.
-- If the task is about getting user or workspace information, use the **user** agent.
-- If the task seems to be completed or a solution cannot be found, use **finalize**.
+Decision rules:
+1. If task contains "update", "modify", "add content" AND page_id is available in context: use **content**
+2. If task contains "update", "modify", "add content" AND no page_id in context: use **search**
+3. If task is about creating new pages/databases AND parent_id is available: use **content**
+4. If task is about creating new pages/databases AND no parent_id: use **search**
+5. If task is about finding information only: use **search**
+6. If task is about user/workspace info: use **user**
+7. If task seems completed: use **finalize**
 
-Return ONLY one of: search, content, management, comment, user, finalize, or end"""
+Current situation:
+- Task involves: {task}
+- Available context keys: {list(context.keys())}
+- Actions completed: {[r["agent"] for r in results]}
+
+Based on the above rules, what should be the next action?
+Return ONLY ONE WORD: search, content, management, comment, user, finalize, or end"""
         
         response = await self.supervisor.ainvoke(prompt)
         response_text = response.content.strip().lower()
@@ -146,10 +165,21 @@ Return ONLY one of: search, content, management, comment, user, finalize, or end
         valid_actions = ["search", "content", "management", "comment", "user", "finalize", "end"]
         next_action = "finalize"  # default fallback
         
+        # First try to find exact word matches to avoid partial matching issues
+        import re
         for action in valid_actions:
-            if action in response_text:
+            # Look for the action as a standalone word (not part of another word)
+            pattern = r'\b' + re.escape(action) + r'\b'
+            if re.search(pattern, response_text, re.IGNORECASE):
                 next_action = action
                 break
+        
+        # If no exact match found, fall back to substring matching
+        if next_action == "finalize":
+            for action in valid_actions:
+                if action in response_text:
+                    next_action = action
+                    break
         
         logger.info(f"Supervisor raw response: {response_text}")
         logger.info(f"Extracted action: {next_action}")
