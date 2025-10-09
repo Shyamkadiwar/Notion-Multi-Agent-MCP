@@ -36,6 +36,8 @@ class SearchAgent(BaseAgent):
             
         except Exception as e:
             logger.error(f"Search Agent error: {e}")
+            logger.error(f"Task was: {task}")
+            logger.error(f"Context was: {context}")
             return self.format_response(
                 success=False,
                 data=None,

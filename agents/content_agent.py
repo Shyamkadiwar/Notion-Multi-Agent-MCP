@@ -194,12 +194,32 @@ Current page ID: {page_id}
 Return ONLY a JSON object with optional keys for 'properties' and 'children'.
 The 'children' value must be a JSON array of Notion block objects to be appended to the page.
 
+For tasks about "AI Agents", create comprehensive, informative content about artificial intelligence agents.
 For tasks that mention adding content "at the end" or "appending", create appropriate block content.
-For example, if the task is "add bye at the end", create a paragraph block with "bye".
 
-Example JSON structure:
+If the task is about AI Agents, create multiple paragraphs with rich content about:
+- What AI agents are
+- Their capabilities and applications
+- How they work
+- Benefits and use cases
+
+Example JSON structure for AI Agents content:
 {{ 
   "children": [
+    {{
+      "object": "block",
+      "type": "heading_2",
+      "heading_2": {{
+        "rich_text": [
+          {{
+            "type": "text",
+            "text": {{
+              "content": "AI Agents"
+            }}
+          }}
+        ]
+      }}
+    }},
     {{
       "object": "block",
       "type": "paragraph",
@@ -208,7 +228,21 @@ Example JSON structure:
           {{
             "type": "text",
             "text": {{
-              "content": "bye"
+              "content": "AI agents are autonomous software programs that can perceive their environment, make decisions, and take actions to achieve specific goals. They combine artificial intelligence techniques with automated reasoning to perform complex tasks without constant human supervision."
+            }}
+          }}
+        ]
+      }}
+    }},
+    {{
+      "object": "block",
+      "type": "paragraph",
+      "paragraph": {{
+        "rich_text": [
+          {{
+            "type": "text",
+            "text": {{
+              "content": "These intelligent systems can process natural language, analyze data, learn from experience, and adapt their behavior based on feedback. Modern AI agents are being used in customer service, content creation, data analysis, and workflow automation across various industries."
             }}
           }}
         ]
