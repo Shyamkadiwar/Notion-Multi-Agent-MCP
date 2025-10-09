@@ -33,11 +33,32 @@ class NotionMCPClient:
                     response.raise_for_status()
                     return response
             except (httpx.RequestError, httpx.HTTPStatusError) as e:
-                if isinstance(e, httpx.HTTPStatusError) and e.response.status_code in (429, 503):
-                    wait_time = 2 ** attempt
-                    logger.warning(f"Request failed with status {e.response.status_code}. Retrying in {wait_time}s...")
-                    await asyncio.sleep(wait_time)
+                if isinstance(e, httpx.HTTPStatusError):
+                    status_code = e.response.status_code
+                    if status_code in (429, 503):
+                        wait_time = 2 ** attempt
+                        logger.warning(f"Request failed with status {status_code}. Retrying in {wait_time}s...")
+                        await asyncio.sleep(wait_time)
+                        continue
+                    elif status_code == 400:
+                        logger.error(f"Bad request (400): {e.response.text}")
+                        raise ValueError(f"Bad request to Notion API: {e.response.text}")
+                    elif status_code == 401:
+                        logger.error("Unauthorized (401): Check your Notion API token")
+                        raise ValueError("Unauthorized: Check your Notion API token")
+                    elif status_code == 404:
+                        logger.error(f"Not found (404): {e.response.text}")
+                        raise ValueError(f"Resource not found: {e.response.text}")
+                    else:
+                        logger.error(f"HTTP error {status_code}: {e.response.text}")
+                        raise
                 else:
+                    logger.error(f"Request error: {e}")
+                    if attempt < self.max_retries - 1:
+                        wait_time = 2 ** attempt
+                        logger.warning(f"Retrying in {wait_time}s...")
+                        await asyncio.sleep(wait_time)
+                        continue
                     raise
         
         raise Exception(f"Failed to make request after {self.max_retries} attempts.")
@@ -106,7 +127,12 @@ class NotionMCPClient:
         except httpx.HTTPError as e:
             logger.error(f"Search error: {e}")
             if hasattr(e, 'response') and e.response:
+                logger.error(f"Response status: {e.response.status_code}")
                 logger.error(f"Response body: {e.response.text}")
+            raise
+        except Exception as e:
+            logger.error(f"Unexpected search error: {e}")
+            logger.error(f"Search payload was: {payload}")
             raise
 
     async def _fetch(self, params: Dict) -> Dict[str, Any]:
